@@ -48,12 +48,16 @@ function measureHeader() {
   storySpacer.style.height = full + "px";
   collapseRange = Math.max(1, full - compact);
   setProgress(parseFloat(prev));
+  computeGeometry();
   updateProgress();
 }
 
 function updateProgress() {
   const p = Math.min(1, Math.max(0, storyScroll.scrollTop / collapseRange));
   setProgress(p);
+  currentP = p;
+  applyGeometry();   // 軌道與角色間距跟著縮小
+  render();          // 以新的軌道大小重新排列角色（只改 transform，很便宜）
 }
 
 storyScroll.addEventListener("scroll", updateProgress, { passive: true });
@@ -81,9 +85,7 @@ if (document.fonts && document.fonts.ready) {
   const carousel        = document.getElementById("carousel");
   const carouselDragLayer = document.getElementById("carouselDragLayer");
   const carouselDots    = document.getElementById("carouselDots");
-  const slotLeft   = document.getElementById("slotLeft");
-  const slotCenter = document.getElementById("slotCenter");
-  const slotRight  = document.getElementById("slotRight");
+  const orbitRing       = document.getElementById("orbitRing");
 
   const storyTextWrap = document.getElementById("storyTextWrap");
   const storySpeaker  = document.getElementById("storySpeaker");
@@ -91,17 +93,43 @@ if (document.fonts && document.fonts.ready) {
   const systemNoteWrap = document.getElementById("systemNoteWrap");
   const systemNoteText = document.getElementById("systemNoteText");
 
-  const SLOTS = { left: slotLeft, center: slotCenter, right: slotRight };
+  /* ---------- 狀態 ---------- */
+
+  /* ============================================================
+     ★ 環形輪播參數（想調整手感，只需要改這一區的數字）★
+     ============================================================ */
+  const CAROUSEL = {
+    // —— 旋轉速度 ——
+    STIFFNESS: 190,        // 吸附的彈簧硬度：數字越大，轉得越快、越俐落（建議 120～300）
+    DAMPING_RATIO: 1.0,    // 阻尼：1 = 不回彈；小於 1（如 0.85）會有一點點回彈
+
+    // —— 手勢 ——
+    DRAG_STEP_FACTOR: 1.25, // 拖曳靈敏度：手指要拖多遠才轉一格 = 軌道半徑 × 這個數字（越小越靈敏）
+    FLICK_PROJECTION: 0.09, // 慣性：放手時的速度會往前「推」多遠（秒）。越大越容易甩過頭
+    MAX_FLICK_STEPS: 2,     // 一次甩動最多連轉幾格
+    MAX_SPEED: 9,           // 轉盤最高速度（格/秒）。連續狂點時用來避免轉太快
+
+    // —— 軌道弧度（橢圓大小）——
+    ORBIT_RX_FACTOR: 0.31,  // 軌道左右半徑 = 轉盤寬度 × 這個數字
+    ORBIT_RX_MIN: 92,       // 軌道左右半徑下限 (px)
+    ORBIT_RX_MAX: 150,      // 軌道左右半徑上限 (px)
+    ORBIT_TILT: 0.17,       // 軌道「前後深度」= 左右半徑 × 這個數字。0 = 平的一條線；越大越有立體感
+    COMPACT_RX_SCALE: 0.82, // 吸頂縮小後，軌道左右半徑縮成幾倍
+    COMPACT_RY_SCALE: 0.5,  // 吸頂縮小後，軌道前後深度縮成幾倍
+
+    // —— 角色大小與濃淡（角色本身的像素大小在 style.css 的 --fig-full）——
+    SIDE_SCALE: 0.72,       // 左右兩側角色的大小（中間 = 1）
+    SIDE_OPACITY: 0.62      // 左右兩側角色的透明度（中間 = 1）
+  };
+  // 由上面兩個「側邊」數值反推「最後方」的大小與透明度（線性內插，讓前後連續變化）
+  const SCALE_BACK   = (CAROUSEL.SIDE_SCALE   - 0.25) / 0.75;
+  const OPACITY_BACK = (CAROUSEL.SIDE_OPACITY - 0.25) / 0.75;
+
+  const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- 狀態 ---------- */
   let currentExhibit = null;
-  let centerIndex = 1; // 預設「我」在中間
-  let dragState = null;
-  let suppressClick = false; // 避免拖曳結束後又誤觸 click 造成重複切換
-
-  const SWIPE_THRESHOLD = 46;   // px，超過這個距離才觸發切換
-  const DRAG_DAMP = 0.72;       // 拖曳跟手係數
-  const DRAG_MAX = 150;         // 拖曳最大視覺位移
+  let centerIndex = 1; // 目前在最前面（中間）的角色 index，預設「我」
 
   /* ============================================================
      圖片 fallback：找不到圖片時顯示 placeholder，不讓網站壞掉
@@ -204,7 +232,7 @@ if (document.fonts && document.fonts.ready) {
     
 
     buildDots(exhibit.characters.length);
-    renderSlots(false);
+    initCarousel(exhibit.characters);
     renderStory(exhibit.characters[centerIndex], false);
 
    storyScreen.classList.add("active");
@@ -221,13 +249,12 @@ storyScroll.scrollTop = 0;
   backBtn.addEventListener("click", goHome);
 
   /* ============================================================
-     三角色旋轉：依 centerIndex 決定 left / center / right 內容
+     角色圓點
      ============================================================ */
   function buildDots(count) {
     carouselDots.innerHTML = "";
     for (let i = 0; i < count; i++) {
-      const dot = document.createElement("span");
-      carouselDots.appendChild(dot);
+      carouselDots.appendChild(document.createElement("span"));
     }
   }
 
@@ -236,33 +263,6 @@ storyScroll.scrollTop = 0;
     for (let i = 0; i < dots.length; i++) {
       dots[i].classList.toggle("is-active", i === centerIndex);
     }
-  }
-
-  function fillSlot(slotEl, character) {
-    const img = slotEl.querySelector(".char-img");
-    const fallback = slotEl.querySelector(".char-fallback");
-    const nameEl = slotEl.querySelector(".char-name");
-
-    nameEl.textContent = character.name;
-    setImageWithFallback(img, slotEl, character.image);
-    img.alt = character.name;
-    fallback.setAttribute("aria-hidden", "true");
-  }
-
-  function renderSlots() {
-    const chars = currentExhibit.characters;
-    const leftIndex  = (centerIndex + chars.length - 1) % chars.length;
-    const rightIndex = (centerIndex + 1) % chars.length;
-
-    fillSlot(slotLeft, chars[leftIndex]);
-    fillSlot(slotCenter, chars[centerIndex]);
-    fillSlot(slotRight, chars[rightIndex]);
-
-    slotLeft.dataset.index = leftIndex;
-    slotCenter.dataset.index = centerIndex;
-    slotRight.dataset.index = rightIndex;
-
-    updateDots();
   }
 
   /* ---------- 故事文字：fade out -> 換字 -> fade in ---------- */
@@ -304,117 +304,296 @@ function renderStory(character, animate) {
 }
 
 
-  /* ---------- 旋轉一格：dir = +1 (向左滑 / 下一位) ｜ -1 (向右滑 / 上一位) ---------- */
-  function rotate(dir) {
-    if (!currentExhibit) return;
-    const len = currentExhibit.characters.length;
-    centerIndex = (centerIndex + dir + len) % len;
-    renderSlots();
-    renderStory(currentExhibit.characters[centerIndex], true);
+  /* ============================================================
+     三角色「環形輪播」
+     ------------------------------------------------------------
+     原理：每個角色各有一個固定的 DOM 元素（不會互相交換位置）。
+     整個轉盤只有一個連續數字 pos（例如 1.0 = 第 1 個角色在正前方，1.4 = 轉到一半）。
+     每一幀，依角色與 pos 的差距算出它在橢圓軌道上的角度 θ：
+        x     = sin θ × 軌道左右半徑
+        深度  = cos θ（1 = 最前方，-1 = 最後方）
+     再由深度決定縮放、透明度、上下偏移與前後層級。
+     因為 θ 是連續的，角色會沿著弧形路徑轉過去，離開的角色會繞到後方再轉回來，
+     不會有「瞬間交換位置」。
+     動畫只改 transform / opacity，不讀取版面，所以在手機上也很順。
+     ============================================================ */
+  const TWO_PI = Math.PI * 2;
+
+  let slotEls = [];
+  let pos = 1, vel = 0, target = 1;      // pos：目前轉盤位置；vel：速度(格/秒)；target：要吸附到的整數位置
+  let animating = false;
+  let rafId = 0, lastT = 0;
+  let drag = null;
+  let currentP = 0;                      // 捲動縮小進度 0~1（由 updateProgress 更新）
+  const geo = { rx: 110, ry: 19, rxFull: 110, ryFull: 19, rxCompact: 90, ryCompact: 9 };
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function mod(v, n) { return ((v % n) + n) % n; }
+
+  function buildSlots(chars) {
+    slotEls.forEach(function (el) { el.remove(); });
+    slotEls = [];
+    chars.forEach(function (ch, i) {
+      const el = document.createElement("div");
+      el.className = "char-slot";
+      el.dataset.index = i;
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      el.setAttribute("aria-label", "切換到「" + ch.name + "」");
+      el.innerHTML =
+        '<span class="char-figure">' +
+          '<img class="char-img" alt="" draggable="false" />' +
+          '<span class="char-fallback" aria-hidden="true"></span>' +
+        '</span>' +
+        '<span class="char-name"></span>';
+      fillSlot(el, ch);
+      el.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+          e.preventDefault();
+          rotateToIndex(i);
+        }
+      });
+      carouselDragLayer.appendChild(el);
+      slotEls.push(el);
+    });
+  }
+
+  function fillSlot(slotEl, character) {
+    const img = slotEl.querySelector(".char-img");
+    slotEl.querySelector(".char-name").textContent = character.name;
+    setImageWithFallback(img, slotEl, character.image);
+    img.alt = character.name;
+  }
+
+  /* ---------- 軌道大小（會隨捲動縮小） ---------- */
+  function computeGeometry() {
+    const W = carousel.clientWidth || 340;
+    geo.rxFull = clamp(W * CAROUSEL.ORBIT_RX_FACTOR, CAROUSEL.ORBIT_RX_MIN, CAROUSEL.ORBIT_RX_MAX);
+    geo.ryFull = geo.rxFull * CAROUSEL.ORBIT_TILT;
+    geo.rxCompact = geo.rxFull * CAROUSEL.COMPACT_RX_SCALE;
+    geo.ryCompact = geo.ryFull * CAROUSEL.COMPACT_RY_SCALE;
+  }
+
+  function applyGeometry() {
+    geo.rx = lerp(geo.rxFull, geo.rxCompact, currentP);
+    geo.ry = lerp(geo.ryFull, geo.ryCompact, currentP);
+    // 軌道線：前方最低點剛好落在「角色腳下」(= 圖片高度 + 6px)
+    orbitRing.style.width = (geo.rx * 2) + "px";
+    orbitRing.style.height = (geo.ry * 2) + "px";
+    orbitRing.style.marginLeft = (-geo.rx) + "px";
+    orbitRing.style.top = "calc(var(--fig-h) + 6px - " + (geo.ry * 2) + "px)";
+  }
+
+  /* ---------- 每一幀：依 pos 排列三個角色 ---------- */
+  function render() {
+    const n = slotEls.length;
+    if (!n) return;
+    const step = TWO_PI / n;
+
+    for (let i = 0; i < n; i++) {
+      let d = mod(i - pos, n);
+      if (d > n / 2) d -= n;                 // 取最短路徑，範圍約 [-n/2, n/2]
+      const th = d * step;
+      const sn = Math.sin(th);
+      const cs = Math.cos(th);
+      const depth = (cs + 1) / 2;            // 1 = 最前方, 0 = 最後方
+
+      const x  = sn * geo.rx;
+      const dy = (cs - 1) * geo.ry;          // 越後面越高，形成橢圓的透視
+      const sc = SCALE_BACK + (1 - SCALE_BACK) * depth;
+      const op = OPACITY_BACK + (1 - OPACITY_BACK) * depth;
+
+      const el = slotEls[i];
+      el.style.transform =
+        "translate3d(" + x.toFixed(2) + "px," + dy.toFixed(2) + "px,0) translateX(-50%) scale(" + sc.toFixed(4) + ")";
+      el.style.opacity = op.toFixed(3);
+      const z = String(Math.round(depth * 100));
+      if (el.style.zIndex !== z) el.style.zIndex = z;
+    }
+    syncActive();
+  }
+
+  /* 最靠近正前方的角色變了 → 同步名字高亮、圓點、故事文字 */
+  function syncActive() {
+    const n = slotEls.length;
+    if (!n || !currentExhibit) return;
+    const idx = mod(Math.round(pos), n);
+    if (idx === centerIndex) return;
+    centerIndex = idx;
+    slotEls.forEach(function (el, i) {
+      el.classList.toggle("is-front", i === idx);
+      el.setAttribute("aria-current", i === idx ? "true" : "false");
+    });
+    updateDots();
+    renderStory(currentExhibit.characters[idx], true);
+  }
+
+  /* ---------- 動畫迴圈（只有在拖曳或吸附時才跑） ---------- */
+  function stepSpring(dt) {
+    const k = CAROUSEL.STIFFNESS;
+    const c = 2 * CAROUSEL.DAMPING_RATIO * Math.sqrt(k);
+    const sub = Math.min(60, Math.max(1, Math.ceil(dt / (1 / 240))));
+    const h = dt / sub;
+    for (let i = 0; i < sub; i++) {
+      const a = -k * (pos - target) - c * vel;
+      vel += a * h;
+      vel = clamp(vel, -CAROUSEL.MAX_SPEED, CAROUSEL.MAX_SPEED);
+      pos += vel * h;
+    }
+    if (Math.abs(pos - target) < 0.0008 && Math.abs(vel) < 0.01) {
+      pos = target;
+      vel = 0;
+      animating = false;
+    }
+  }
+
+  function frame(now) {
+    rafId = 0;
+    const dt = lastT ? Math.min(0.05, (now - lastT) / 1000) : 1 / 60;
+    lastT = now;
+    if (!drag && animating) stepSpring(dt);
+    render();
+    if (animating && !drag) {
+      rafId = requestAnimationFrame(frame);
+    } else {
+      lastT = 0;
+    }
+  }
+
+  function kick() {
+    if (!rafId) rafId = requestAnimationFrame(frame);
+  }
+
+  /* ---------- 設定吸附目標（點擊 / 放手 / 鍵盤共用） ---------- */
+  function setTarget(t) {
+    const base = Math.round(pos);
+    target = clamp(t, base - 3, base + 3);
+    if (REDUCED_MOTION) {
+      pos = target; vel = 0; animating = false;
+    } else {
+      animating = true;
+    }
+    kick();
+  }
+
+  function rotateBy(dir) {
+    if (!slotEls.length) return;
+    // 連續點擊時，從「目前的目標」再往下一格，轉盤會連續轉動不停頓
+    setTarget((animating ? Math.round(target) : Math.round(pos)) + dir);
+  }
+
+  function rotateToIndex(i) {
+    const n = slotEls.length;
+    const base = animating ? Math.round(target) : Math.round(pos);
+    let delta = mod(i - mod(base, n), n);
+    if (delta > n / 2) delta -= n;
+    if (delta !== 0) setTarget(base + delta);
+  }
+
+  function initCarousel(chars) {
+    cancelAnimationFrame(rafId); rafId = 0; lastT = 0;
+    drag = null;
+    carousel.classList.remove("is-dragging");
+    buildSlots(chars);
+    pos = target = centerIndex = 1;
+    vel = 0; animating = false;
+    slotEls.forEach(function (el, i) {
+      el.classList.toggle("is-front", i === centerIndex);
+      el.setAttribute("aria-current", i === centerIndex ? "true" : "false");
+    });
+    computeGeometry();
+    applyGeometry();
+    render();
+    updateDots();
   }
 
   /* ============================================================
-     拖曳 / 滑動互動（Pointer Events，支援手指與滑鼠）
+     手勢：Pointer Events（手指 / 滑鼠通用）
+     - 垂直捲動交給瀏覽器 (touch-action: pan-y)
+     - 水平拖曳：pos 即時跟著手指，放手後帶著速度以彈簧吸附
      ============================================================ */
-  function resetDragLayer(animated) {
-    carouselDragLayer.style.transition = animated
-      ? "transform 0.4s cubic-bezier(0.22,0.61,0.36,1)"
-      : "none";
-    carouselDragLayer.style.transform = "translateX(0px)";
-  }
-
   carousel.addEventListener("pointerdown", function (e) {
-    if (e.button !== undefined && e.button !== 0) return; // 只接受主要按鍵
-    dragState = {
-      startX: e.clientX,
-      startY: e.clientY,
-      dx: 0,
-      dy: 0,
-      locked: null, // 'x' | 'y'
-      pointerId: e.pointerId,
-      startTarget: e.target
+    if (!slotEls.length || drag) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    drag = {
+      id: e.pointerId,
+      x0: e.clientX, y0: e.clientY,
+      locked: null,            // null | 'x' | 'y'
+      originX: 0, startPos: 0,
+      samples: [],
+      target: e.target
     };
   });
 
   carousel.addEventListener("pointermove", function (e) {
-    if (!dragState || dragState.pointerId !== e.pointerId) return;
-    const dx = e.clientX - dragState.startX;
-    const dy = e.clientY - dragState.startY;
-    dragState.dx = dx;
-    dragState.dy = dy;
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
 
-    if (!dragState.locked) {
-      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
-        dragState.locked = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-        if (dragState.locked === "x") {
-          try { carousel.setPointerCapture(e.pointerId); } catch (err) {}
-        }
+    if (!drag.locked && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        drag.locked = "x";
+        drag.originX = e.clientX;     // 從鎖定當下開始算，避免一開始跳一下
+        drag.startPos = pos;
+        animating = false;            // 抓住還在轉的轉盤
+        vel = 0;
+        carousel.classList.add("is-dragging");
+        try { carousel.setPointerCapture(e.pointerId); } catch (err) {}
+      } else {
+        drag.locked = "y";            // 使用者在上下滑動 → 完全不干涉
       }
     }
 
-    if (dragState.locked === "x") {
-      e.preventDefault();
-      const damped = Math.max(-DRAG_MAX, Math.min(DRAG_MAX, dx * DRAG_DAMP));
-      carouselDragLayer.style.transition = "none";
-      carouselDragLayer.style.transform = "translateX(" + damped + "px)";
+    if (drag.locked === "x") {
+      const stepPx = geo.rx * CAROUSEL.DRAG_STEP_FACTOR;
+      pos = drag.startPos - (e.clientX - drag.originX) / stepPx;
+      const t = performance.now();
+      drag.samples.push({ t: t, x: e.clientX });
+      while (drag.samples.length > 2 && t - drag.samples[0].t > 100) drag.samples.shift();
+      if (e.cancelable) e.preventDefault();
+      kick();
     }
-    // locked === 'y' -> 交給瀏覽器自然上下捲動，不做任何事
   }, { passive: false });
 
-  function endDrag(e) {
-    if (!dragState || (e.pointerId !== undefined && dragState.pointerId !== e.pointerId)) return;
+  function releaseDrag(e, cancelled) {
+    if (!drag || drag.id !== e.pointerId) return;
+    const d = drag;
+    drag = null;
+    carousel.classList.remove("is-dragging");
+    try { carousel.releasePointerCapture(e.pointerId); } catch (err) {}
 
-    const wasHorizontal = dragState.locked === "x";
-    const dx = dragState.dx;
-    dragState = null;
-    // 只有「真的有明顯拖曳」時才封鎖後續 click，避免點擊時滑鼠些微晃動
-    // 就誤判成拖曳，導致點擊角色沒有反應。
-    suppressClick = wasHorizontal && Math.abs(dx) > 20;
+    if (d.locked === "x") {
+      // 以最近 100ms 的移動估算放手速度 → 轉成「格/秒」
+      let v = 0;
+      const sm = d.samples;
+      if (sm.length >= 2) {
+        const first = sm[0], last = sm[sm.length - 1];
+        const dt = last.t - first.t;
+        if (dt > 0 && performance.now() - last.t < 80) v = (last.x - first.x) / dt; // px/ms
+      }
+      const stepPx = geo.rx * CAROUSEL.DRAG_STEP_FACTOR;
+      vel = clamp(-v * 1000 / stepPx, -14, 14);
 
-    if (wasHorizontal && Math.abs(dx) > SWIPE_THRESHOLD) {
-      const dir = dx < 0 ? 1 : -1; // 往左拖 -> 下一位 (dir +1)
-      rotate(dir);
-      resetDragLayer(true);
-    } else {
-      resetDragLayer(true);
+      const base = Math.round(d.startPos);
+      const t = Math.round(pos + vel * CAROUSEL.FLICK_PROJECTION);
+      setTarget(clamp(t, base - CAROUSEL.MAX_FLICK_STEPS, base + CAROUSEL.MAX_FLICK_STEPS));
+    } else if (!d.locked && !cancelled) {
+      // 沒有拖曳 = 點擊：點到兩側角色就轉過去
+      const slot = d.target && d.target.closest ? d.target.closest(".char-slot") : null;
+      if (slot) rotateToIndex(parseInt(slot.dataset.index, 10));
     }
   }
 
-  carousel.addEventListener("pointerup", endDrag);
-  carousel.addEventListener("pointercancel", endDrag);
-  carousel.addEventListener("pointerleave", function (e) {
-    // 滑鼠移出範圍時，若正在拖曳則視為放開
-    if (dragState && e.pointerId === dragState.pointerId && e.pressure === 0) {
-      endDrag(e);
-    }
-  });
-
-  /* ---------- 點擊左右角色也能直接切換（桌機/輔助操作用） ---------- */
-  slotLeft.addEventListener("click", function () {
-    if (suppressClick) { suppressClick = false; return; }
-    rotate(-1);
-  });
-  slotRight.addEventListener("click", function () {
-    if (suppressClick) { suppressClick = false; return; }
-    rotate(1);
-  });
-
-  // slotLeft / slotRight 是 div（role="button"），鍵盤 Enter / 空白鍵
-  // 不會像原生 <button> 一樣自動觸發 click，這裡手動補上。
-  [slotLeft, slotRight].forEach(function (slotEl) {
-    slotEl.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
-        e.preventDefault();
-        slotEl.click();
-      }
-    });
-  });
+  carousel.addEventListener("pointerup", function (e) { releaseDrag(e, false); });
+  carousel.addEventListener("pointercancel", function (e) { releaseDrag(e, true); });
+  carousel.addEventListener("dragstart", function (e) { e.preventDefault(); });
 
   /* ---------- 鍵盤左右鍵（桌面輔助操作） ---------- */
   document.addEventListener("keydown", function (e) {
     if (!storyScreen.classList.contains("active")) return;
-    if (e.key === "ArrowLeft") rotate(-1);
-    if (e.key === "ArrowRight") rotate(1);
+    if (e.key === "ArrowLeft") rotateBy(-1);
+    if (e.key === "ArrowRight") rotateBy(1);
     if (e.key === "Escape") goHome();
   });
 

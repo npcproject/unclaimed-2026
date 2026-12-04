@@ -334,62 +334,78 @@ img{ max-width:100%; display:block; }
 }
 
 .carousel{
-  touch-action: pan-y;
+  /* 尺寸變數：隨捲動進度 --p (0→1) 連續縮小，供角色、名字、軌道共用 */
+  --fig-full: clamp(90px, 26vw, 140px);
+  --fig-h: calc(var(--fig-full) + (44px - var(--fig-full)) * var(--p, 0));
+  --name-fs: calc(clamp(16px, 4.4vw, 19px) + (12px - clamp(16px, 4.4vw, 19px)) * var(--p, 0));
+  --name-h: calc(var(--name-fs) * 1.5);
+
+  touch-action: pan-y;               /* 垂直捲動交給瀏覽器，水平拖曳交給 JS */
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .carousel-drag-layer{
   position: relative;
- height: clamp(160px, 38vw, 220px);
-  will-change: transform;
+  height: calc(var(--fig-h) + 16px + var(--name-h));
+  cursor: grab;
 }
+.carousel.is-dragging .carousel-drag-layer{ cursor: grabbing; }
 
+/* ---------- 橢圓軌道線 ---------- */
+.orbit-ring{
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 200px;
+  height: 100px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+.orbit-ring path{
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 1;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.orbit-back{  opacity: 0.12; }  /* 後半圈：較淡 */
+.orbit-front{ opacity: 0.30; }  /* 前半圈：較深 */
+
+/* ---------- 角色 ----------
+   位置 / 縮放 / 透明度 / 前後層級全部由 script.js 每一幀依「環形角度」計算，
+   CSS 這裡不放 transition，避免和 JS 動畫互相打架。 */
 .char-slot{
   position: absolute;
-  top: 48%;
   left: 50%;
+  top: 0;
+  width: max-content;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
   padding: 0;
+  z-index: 1;
   touch-action: pan-y;
-  transition: transform 0.5s cubic-bezier(0.22,0.61,0.36,1), opacity 0.5s ease;
-}
-
-.char-slot[data-role="center"]{
-  transform: translate(-50%,-50%) translateX(0) translateZ(0) scale(1);
-  opacity: 1;
-  z-index: 3;
-  cursor: default;
-}
-
-.char-slot[data-role="left"],
-.char-slot[data-role="right"]{
   cursor: pointer;
+  /* 縮放以「角色腳下接觸軌道的點」為圓心，這樣縮小時仍貼著軌道 */
+  transform-origin: 50% calc(var(--fig-h) + 6px);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  outline: none;
 }
-
-.char-slot[data-role="left"]{
-  transform: translate(-50%,-50%) translateX(calc(var(--side-x) * -1)) scale(0.7);
-  opacity: 0.75;
-  z-index: 1;
-}
-
-.char-slot[data-role="right"]{
-  transform: translate(-50%,-50%) translateX(var(--side-x)) scale(0.7);
- opacity: 0.75;
-  z-index: 1;
-}
+.char-slot.is-front{ cursor: default; }
+.char-slot:focus-visible .char-name{ text-decoration: underline; }
 
 .char-figure{
   position: relative;
-  width: clamp(90px, 26vw, 140px);
-  height: clamp(90px, 26vw, 140px);
+  width: var(--fig-h);
+  height: var(--fig-h);
   display: block;
-}
-.char-slot[data-role="center"] .char-figure{
- filter: drop-shadow(0 14px 22px rgba(112,69,34,0.18));
+  filter: drop-shadow(0 12px 18px rgba(112,69,34,0.16));
 }
 
 .char-img{
@@ -398,9 +414,9 @@ img{ max-width:100%; display:block; }
   width: 100%;
   height: 100%;
   object-fit: cover;
+  -webkit-user-drag: none;
   -webkit-mask-image: radial-gradient(ellipse 78% 82% at 50% 42%, #000 62%, transparent 100%);
           mask-image: radial-gradient(ellipse 78% 82% at 50% 42%, #000 62%, transparent 100%);
-  transition: opacity 0.35s ease;
 }
 
 .char-fallback{
@@ -410,16 +426,14 @@ img{ max-width:100%; display:block; }
 }
 
 .char-slot.img-missing .char-img{ display:none; }
-.char-slot.img-missing .char-fallback{
-  display: block;
-}
+.char-slot.img-missing .char-fallback{ display: block; }
 .char-slot.img-missing .char-fallback::before,
 .char-slot.img-missing .char-fallback::after{
   content:"";
   position: absolute;
   left: 50%;
   background: var(--color-accent);
-opacity: 0.9;
+  opacity: 0.9;
 }
 /* 頭 */
 .char-slot.img-missing .char-fallback::before{
@@ -439,16 +453,14 @@ opacity: 0.9;
 }
 
 .char-name{
+  display: block;
   font-family: var(--font-display);
-  font-size: clamp(13px, 3.6vw, 15px);
+  font-size: var(--name-fs);
+  height: var(--name-h);
+  line-height: var(--name-h);
   letter-spacing: 0.14em;
-  color: var(--color-text-dim);
-  transition: color 0.4s ease, opacity 0.35s ease;
-}
-
-.char-slot[data-role="center"] .char-name{
+  white-space: nowrap;
   color: var(--color-text);
-  font-size: clamp(16px, 4.4vw, 19px);
 }
 
 .carousel-dots{
@@ -570,7 +582,6 @@ opacity: 0.9;
 }
 
 @media (max-width: 340px){
-  :root{ --side-x: 68px; }
   .manifest-thumb{ width: 64px; height: 80px; }
 }
 
@@ -742,25 +753,9 @@ opacity: 0.9;
   margin: calc(12px - 12px * var(--p)) 16px;
 }
 
-.story-sticky-inner .carousel-drag-layer{
-  height: calc(clamp(160px, 38vw, 220px) + (80px - clamp(160px, 38vw, 220px)) * var(--p));
-}
 
-.story-sticky-inner .char-figure{
-  width:  calc(clamp(90px, 26vw, 140px) + (44px - clamp(90px, 26vw, 140px)) * var(--p));
-  height: calc(clamp(90px, 26vw, 140px) + (44px - clamp(90px, 26vw, 140px)) * var(--p));
-}
 
-.story-sticky-inner .char-slot{
-  gap: calc(12px - 10px * var(--p));
-}
 
-.story-sticky-inner .char-name{
-  font-size: calc(clamp(13px, 3.6vw, 15px) + (12px - clamp(13px, 3.6vw, 15px)) * var(--p));
-}
-.story-sticky-inner .char-slot[data-role="center"] .char-name{
-  font-size: calc(clamp(16px, 4.4vw, 19px) + (12px - clamp(16px, 4.4vw, 19px)) * var(--p));
-}
 
 .story-sticky-inner .carousel-dots{
   height: calc(var(--dots-h, 11px) * (1 - var(--p)));

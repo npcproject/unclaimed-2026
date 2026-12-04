@@ -63,31 +63,12 @@
       <div class="carousel-wrap">
         <div class="carousel" id="carousel">
           <div class="carousel-drag-layer" id="carouselDragLayer">
-
-            <div class="char-slot" data-role="left" id="slotLeft" role="button" tabindex="0" aria-label="切換到左側角色">
-              <span class="char-figure">
-                <img class="char-img" alt="" draggable="false" />
-                <span class="char-fallback" aria-hidden="true"></span>
-              </span>
-              <span class="char-name"></span>
-            </div>
-
-            <div class="char-slot" data-role="center" id="slotCenter" aria-live="polite">
-              <span class="char-figure">
-                <img class="char-img" alt="" draggable="false" />
-                <span class="char-fallback" aria-hidden="true"></span>
-              </span>
-              <span class="char-name"></span>
-            </div>
-
-            <div class="char-slot" data-role="right" id="slotRight" role="button" tabindex="0" aria-label="切換到右側角色">
-              <span class="char-figure">
-                <img class="char-img" alt="" draggable="false" />
-                <span class="char-fallback" aria-hidden="true"></span>
-              </span>
-              <span class="char-name"></span>
-            </div>
-
+            <!-- 隱形的橢圓軌道線（後半較淡、前半較深），大小由 script.js 依捲動縮放 -->
+            <svg class="orbit-ring" id="orbitRing" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <path class="orbit-back"  d="M0 50 A100 50 0 0 1 200 50"></path>
+              <path class="orbit-front" d="M0 50 A100 50 0 0 0 200 50"></path>
+            </svg>
+            <!-- 三個角色 (.char-slot) 由 script.js 依 data.js 動態產生 -->
           </div>
         </div>
         <div class="carousel-dots" id="carouselDots" aria-hidden="true"></div>

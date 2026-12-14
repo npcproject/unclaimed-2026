@@ -612,6 +612,7 @@ function renderStory(character, animate) {
   function init() {
     const config = window.siteConfig || {};
     const exhibits = window.exhibits || [];
+     exhibits.sort((a, b) => a.id - b.id);
     const exhibitionName = config.exhibitionName || "遺憾轉運站";
     const englishLabel = config.englishLabel || "EXHIBITION";
     const subtitle = config.homeSubtitle || "選擇一件貨品，看看它背後留下的故事。";

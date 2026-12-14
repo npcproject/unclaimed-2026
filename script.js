@@ -226,8 +226,11 @@ if (document.fonts && document.fonts.ready) {
 
      // 同步展品專屬網址
 const url = new URL(window.location.href);
-url.searchParams.set("story", id);
-window.history.replaceState(null, "", url);
+
+if (url.searchParams.get("story") !== String(id)) {
+  url.searchParams.set("story", id);
+  window.history.pushState(null, "", url);
+}
 
     setBackground(storyBg, exhibit.backgroundImage);
     storyEyebrow.textContent = "EXHIBIT / " + String(exhibit.id).padStart(2, "0");
@@ -256,6 +259,18 @@ storyScroll.scrollTop = 0;
   window.history.replaceState(null, "", url);
 }
   backBtn.addEventListener("click", goHome);
+
+   // 支援瀏覽器上一頁與下一頁
+window.addEventListener("popstate", function () {
+  const params = new URLSearchParams(window.location.search);
+  const exhibitId = params.get("story");
+
+  if (exhibitId !== null) {
+    openExhibit(Number(exhibitId));
+  } else {
+    goHome();
+  }
+});
 
   /* ============================================================
      角色圓點

@@ -616,6 +616,14 @@ function renderStory(character, animate) {
 
     renderHomeList();
     setBackground(homeBg, exhibits.length ? "images/home-bg.jpg" : null);
+     
+         // QR Code 專屬展品網址
+    const params = new URLSearchParams(window.location.search);
+    const exhibitId = params.get("story");
+
+    if (exhibitId !== null) {
+      openExhibit(Number(exhibitId));
+    }
   }
 
   if (document.readyState === "loading") {

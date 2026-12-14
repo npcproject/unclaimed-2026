@@ -224,6 +224,11 @@ if (document.fonts && document.fonts.ready) {
     currentExhibit = exhibit;
     centerIndex = 1;
 
+     // 同步展品專屬網址
+const url = new URL(window.location.href);
+url.searchParams.set("story", id);
+window.history.replaceState(null, "", url);
+
     setBackground(storyBg, exhibit.backgroundImage);
     storyEyebrow.textContent = "EXHIBIT / " + String(exhibit.id).padStart(2, "0");
     storyTitle.textContent = exhibit.title;
@@ -241,11 +246,15 @@ storyScroll.scrollTop = 0;
     measureHeader();
   }
 
-  function goHome() {
-    homeScreen.classList.add("active");
-    storyScreen.classList.remove("active");
-  }
+ function goHome() {
+  homeScreen.classList.add("active");
+  storyScreen.classList.remove("active");
 
+  // 返回首頁時清除展品網址參數
+  const url = new URL(window.location.href);
+  url.searchParams.delete("story");
+  window.history.replaceState(null, "", url);
+}
   backBtn.addEventListener("click", goHome);
 
   /* ============================================================

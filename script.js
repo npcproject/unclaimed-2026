@@ -239,7 +239,7 @@ if (url.searchParams.get("story") !== String(id)) {
 
     
 
-   const isPrologue = id === 0;
+  const isPrologue = id === 0 || id === 6;
 
 document.querySelector(".carousel-wrap").style.display =
   isPrologue ? "none" : "";
@@ -635,7 +635,7 @@ function renderStory(character, animate) {
   /* ---------- 鍵盤左右鍵（桌面輔助操作） ---------- */
   document.addEventListener("keydown", function (e) {
     if (!storyScreen.classList.contains("active")) return;
-  if (currentExhibit && currentExhibit.id !== 0) {
+if (currentExhibit && currentExhibit.id !== 0 && currentExhibit.id !== 6) {
   if (e.key === "ArrowLeft") rotateBy(-1);
   if (e.key === "ArrowRight") rotateBy(1);
 }

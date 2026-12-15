@@ -239,9 +239,28 @@ if (url.searchParams.get("story") !== String(id)) {
 
     
 
-    buildDots(exhibit.characters.length);
-    initCarousel(exhibit.characters);
-    renderStory(exhibit.characters[centerIndex], false);
+   const isPrologue = id === 0;
+
+document.querySelector(".carousel-wrap").style.display =
+  isPrologue ? "none" : "";
+
+document.getElementById("storyHint").style.display =
+  isPrologue ? "none" : "";
+
+document.getElementById("storySpeaker").style.display =
+  isPrologue ? "none" : "";
+
+document.getElementById("systemNoteWrap").style.display =
+  isPrologue ? "none" : "";
+
+if (isPrologue) {
+  centerIndex = 0;
+  renderStory(exhibit.characters[0], false);
+} else {
+  buildDots(exhibit.characters.length);
+  initCarousel(exhibit.characters);
+  renderStory(exhibit.characters[centerIndex], false);
+}
 
    storyScreen.classList.add("active");
 homeScreen.classList.remove("active");
@@ -616,8 +635,10 @@ function renderStory(character, animate) {
   /* ---------- 鍵盤左右鍵（桌面輔助操作） ---------- */
   document.addEventListener("keydown", function (e) {
     if (!storyScreen.classList.contains("active")) return;
-    if (e.key === "ArrowLeft") rotateBy(-1);
-    if (e.key === "ArrowRight") rotateBy(1);
+  if (currentExhibit && currentExhibit.id !== 0) {
+  if (e.key === "ArrowLeft") rotateBy(-1);
+  if (e.key === "ArrowRight") rotateBy(1);
+}
     if (e.key === "Escape") goHome();
   });
 
@@ -635,7 +656,7 @@ function renderStory(character, animate) {
     if (homeTitle) homeTitle.textContent = exhibitionName;
     if (homeEyebrow) homeEyebrow.textContent = englishLabel + " / NPC Project X Bridge 陳橋 " ;
     if (homeSubtitle) homeSubtitle.textContent = subtitle;
-    if (homeStats) homeStats.textContent = "共 " + exhibits.length + " 件貨品 · 3 種視角 · 15 段故事";
+   if (homeStats) homeStats.textContent = "共 5 件貨品・3 種視角・15 段故事";
     if (pageTitle) pageTitle.textContent = exhibitionName + "｜互動故事展覽";
     if (pageDescription) pageDescription.setAttribute("content", exhibitionName + "——" + subtitle);
 

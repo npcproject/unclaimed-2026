@@ -965,8 +965,8 @@ systemNote: `日常的鑰匙，替我們好好記住這些再平凡不過的瞬�
     title: "CH.X 申報作業",
     subtitle: "",
     hint: "",
-    coverImage: "exhibit-X.webp",
-    backgroundImage: "exhibit-X.bg.webp",
+    coverImage: "images/exhibit-X.webp",
+backgroundImage: "images/exhibit-X.bg.webp",
     systemNote: "",
     characters: [
       {

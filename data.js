@@ -37,8 +37,8 @@ window.exhibits = [
     title: "CH.0 BEFORE TRANSIT",
     subtitle: "前導故事",
     hint: "",
-    coverImage: "",
-    backgroundImage: "",
+    coverImage: "images/exhibit-00.webp",
+    backgroundImage: "images/exhibit-00.bg.webp",
     systemNote: "",
     characters: [
       {

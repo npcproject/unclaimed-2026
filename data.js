@@ -34,7 +34,7 @@ window.exhibits = [
 
   {
     id: 0,
-    title: "CH.0 BEFORE TRANSIT",
+    title: "ᴄʜ.0 BEFORE TRANSIT",
     subtitle: "前導故事",
     hint: "",
     coverImage: "images/exhibit-00.webp",
@@ -962,7 +962,7 @@ systemNote: `讓那天的日期成為開鎖的鑰匙，重新回到被封存的�
   },
   {
     id: 6,
-    title: "CH.X 申報作業",
+    title: "ᴄʜ.X 申報作業",
     subtitle: "",
     hint: "",
     coverImage: "images/exhibit-X.webp",

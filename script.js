@@ -218,7 +218,13 @@ if (document.fonts && document.fonts.ready) {
      開啟 / 返回 展品
      ============================================================ */
   function openExhibit(id) {
-    const exhibit = (window.exhibits || []).find(function (e) { return e.id === id; });
+  const original = (window.exhibits || []).find(function (e) { return e.id === id; });
+const exhibit = original && {
+  ...original,
+  characters: original.characters.length === 3
+    ? [...original.characters].reverse()
+    : original.characters
+};
     if (!exhibit) return;
 
     currentExhibit = exhibit;
